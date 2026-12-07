@@ -1,9 +1,8 @@
-# reading input
 from collections import defaultdict, deque
 import re
-import numpy as np
+from sympy import symbols, Eq, solve
 
-
+# reading input
 with open("input.txt") as f:
     puzzle = [line.strip() for line in f]
 
@@ -19,8 +18,11 @@ absolute_coordinates = defaultdict(list)
 relative_coordinates = defaultdict(list)
 between = defaultdict(list)
 
-def find_relative_coord(location, x ,y):
-   return (location[0] + x, location[1] + y)
+def find_relative_coord(location, x, y, reverse=False):
+    if reverse:
+        return (location[0] - x, location[1] - y)
+
+    return (location[0] + x, location[1] + y)
 
 def find_between_coord(location_a, location_b):
     x = (location_a[0] + location_b[0]) // 2
@@ -29,7 +31,6 @@ def find_between_coord(location_a, location_b):
 
 def find_coords(location):
     if location in absolute_coordinates:
-        print("FOUND", location, absolute_coordinates[location])
         return absolute_coordinates[location]
     elif location in relative_coordinates:
         other_location = relative_coordinates[location][2]
@@ -48,9 +49,9 @@ for coordinates in puzzle:
             if category == "absolute_position":
                 absolute_coordinates[current_location] = (int(match.groups()[1]),int(match.groups()[2]))
             elif category == "relative_position":
-                relative_coordinates[current_location] = (int(match.groups()[1]),int(match.groups()[2]),match.groups()[3])
+                relative_coordinates[current_location].append((int(match.groups()[1]),int(match.groups()[2]),match.groups()[3]))
             else:
-                between[current_location] = (match.groups()[1],match.groups()[2])
+                between[current_location].append((match.groups()[1],match.groups()[2]))
             break
 
 def qn_pt1():
@@ -58,7 +59,70 @@ def qn_pt1():
     return find_coords('SHOVEL') 
 
 def qn_pt2():
-    return find_coords('X')
+    locations = set(absolute_coordinates)
 
-# print(qn_pt1())
+    for location, rules in relative_coordinates.items():
+        locations.add(location)
+        for dx, dy, other in rules:
+            locations.add(other)
+
+    for midpoint, rules in between.items():
+        locations.add(midpoint)
+        for a, b in rules:
+            locations.add(a)
+            locations.add(b)
+
+    # Each location has an x and y variable.
+    coords = {}
+
+    for location in locations:
+        x, y = symbols(f"x_{location} y_{location}")
+        coords[location] = (x, y)
+
+    equations = []
+
+    # Absolute positions
+    for location, (x, y) in absolute_coordinates.items():
+        equations.append(Eq(coords[location][0], x))
+        equations.append(Eq(coords[location][1], y))
+
+    # Relative positions
+    for location, rules in relative_coordinates.items():
+        x1, y1 = coords[location]
+
+        for dx, dy, other in rules:
+            x2, y2 = coords[other]
+
+            equations.append(Eq(x1, x2 + dx))
+            equations.append(Eq(y1, y2 + dy))
+
+    # Between relationships
+    for midpoint, rules in between.items():
+        mx, my = coords[midpoint]
+
+        for a, b in rules:
+            ax, ay = coords[a]
+            bx, by = coords[b]
+
+            equations.append(Eq(2 * mx, ax + bx))
+            equations.append(Eq(2 * my, ay + by))
+
+    variables = [
+        variable
+        for pair in coords.values()
+        for variable in pair
+    ]
+
+    solution = solve(
+        equations,
+        variables,
+        dict=True
+    )
+
+    result = solution[0]
+    find_this = "X"
+    print(find_this, result.get(coords[find_this][0]), result.get(coords[find_this][1]))
+
+print(qn_pt1())
 print(qn_pt2())
+
